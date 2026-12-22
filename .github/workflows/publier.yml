@@ -1,0 +1,36 @@
+# Crée la version à partir des fichiers envoyés sur une branche `envoi/v<version>` : recolle les
+# morceaux, vérifie leur empreinte, publie, puis efface la branche.
+name: Publier
+
+on:
+  push:
+    branches: ["envoi/v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Recoller et vérifier
+        run: |
+          cd envoi
+          premier=$(ls ./*.morceau-aa)
+          installeur=$(basename "${premier%.morceau-aa}")
+          cat "$installeur".morceau-* > "$installeur"
+          sha256sum -c empreintes
+          echo "INSTALLEUR=$installeur" >> "$GITHUB_ENV"
+
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          etiquette="${GITHUB_REF_NAME#envoi/}"
+          gh release create "$etiquette" "envoi/$INSTALLEUR" "envoi/$INSTALLEUR.blockmap" envoi/latest.yml \
+            --repo "$GITHUB_REPOSITORY" --target main --title "Version ${etiquette#v}" \
+            --notes "Télécharger $INSTALLEUR, puis double-cliquer dessus. Déjà installée, l'application se met à jour seule."
+          git push origin --delete "$GITHUB_REF_NAME"
